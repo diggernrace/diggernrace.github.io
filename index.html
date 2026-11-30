@@ -227,6 +227,8 @@ function openModal(html){ $('box').innerHTML = html; $('modal').classList.add('o
 function closeModal(){ $('modal').classList.remove('on'); $('box').innerHTML = ''; }
 function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
 function lsSet(k, v){ try { localStorage.setItem(k, v); } catch(e){} }
+function ssGet(k){ try { return sessionStorage.getItem(k); } catch(e){ return null; } }
+function ssSet(k, v){ try { if (v == null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch(e){} }
 
 /* ---------- 시계 ---------- */
 function tick(){ var d = new Date(); $('clk').textContent = pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
@@ -236,14 +238,13 @@ setInterval(tick, 1000); tick();
 /* ---------- 자동 로그아웃 (공용 태블릿) ---------- */
 var idleT;
 function bump(){ clearTimeout(idleT); idleT = setTimeout(function(){
-  if (S.admin || S.me){ S.admin = null; S.me = null; closeModal(); go('punch'); toast('자동으로 로그아웃했어요'); }
-}, S.admin ? 5*60*1000 : 90*1000); }
+  if (S.me){ S.me = null; closeModal(); go('punch'); toast('자동으로 로그아웃했어요'); }
+}, 90*1000); }
 ['click','touchstart','keydown'].forEach(function(e){ document.addEventListener(e, bump, true); });
 
 /* ---------- 탭 ---------- */
 $('tabs').addEventListener('click', function(e){ var b = e.target.closest('[data-t]'); if (b) go(b.getAttribute('data-t')); });
 function go(t){
-  if (t !== 'admin') S.admin = null;
   if (t !== 'mine') S.me = null;
   S.tab = t;
   [].forEach.call($('tabs').children, function(b){ b.classList.toggle('on', b.getAttribute('data-t') === t); });
@@ -495,12 +496,19 @@ function mineMonth(n){
 }
 
 /* ---------- 관리자 ---------- */
+function adminLogout(){ S.admin = null; ssSet('dr_admin', null); go('punch'); toast('관리자 로그아웃했어요'); }
 function renderAdmin(){
+  if (S.admin && !S.admin.info){
+    $('view').innerHTML = '<div class="loading">불러오는 중…</div>';
+    adm('adminLogin').then(function(d){ S.admin.info = d; return loadStaff(); }).then(renderAdmin)
+      .catch(function(e){ S.admin = null; ssSet('dr_admin', null); renderAdmin(); });
+    return;
+  }
   if (!S.admin){
     $('view').innerHTML = '<div class="empty">관리자 PIN을 입력하세요.</div>';
     openPad({ title:'관리자', hint:'관리자 PIN 입력', max:8, min:4, actions:[{ label:'확인', cls:'btn dk', run:function(pin){
       S.admin = { pin:pin };
-      adm('adminLogin').then(function(d){ S.admin.info = d; closeModal(); bump(); return loadStaff(); }).then(renderAdmin)
+      adm('adminLogin').then(function(d){ S.admin.info = d; ssSet('dr_admin', pin); closeModal(); return loadStaff(); }).then(renderAdmin)
         .catch(function(e){ S.admin = null; padError(e.message); });
     }}] });
     return;
@@ -510,7 +518,7 @@ function renderAdmin(){
   var subs = [['sum','월별 정산'],['rec','출퇴근 기록'],['sch','스케줄'],['staff','직원']];
   $('view').innerHTML = '<div class="row" style="margin-bottom:18px"><div class="sub-nav" style="margin:0">' + subs.map(function(s){
       return '<button class="' + (a.sub === s[0] ? 'on' : '') + '" onclick="S.adm.sub=\'' + s[0] + '\';renderAdmin()">' + s[1] + '</button>'; }).join('') +
-    '</div><span class="sp"></span><button class="btn sm red" onclick="go(\'punch\')">로그아웃</button></div><div id="abody" class="loading">불러오는 중…</div>';
+    '</div><span class="sp"></span><button class="btn sm red" onclick="adminLogout()">로그아웃</button></div><div id="abody" class="loading">불러오는 중…</div>';
   ({ sum:admSum, rec:admRec, sch:admSch, staff:admStaff })[a.sub]();
 }
 function loadStaff(){ return adm('staffList').then(function(l){ S.adm.staff = l; }); }
@@ -828,6 +836,7 @@ function staffSave(id){
 /* ---------- 시작 ---------- */
 $('modal').addEventListener('click', function(e){ if (e.target.id === 'modal' && !(PAD && S.tab === 'admin' && !S.admin)) closeModal(); });
 S.store = URL_STORE || lsGet('dr_store') || '';
+if (ssGet('dr_admin')) S.admin = { pin: ssGet('dr_admin') };
 $('storeBtn').textContent = S.store || '매장 선택';
 refreshBoot().then(function(b){ if (S.store && b.stores.indexOf(S.store) < 0){ S.store = ''; } render(); });
 setInterval(function(){ if (S.tab === 'punch' && !$('modal').classList.contains('on') && S.store) refreshBoot().then(renderPunch); }, 60000);
