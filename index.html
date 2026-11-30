@@ -529,25 +529,26 @@ function admSum(){
   if (!S.adm.biz || bl.indexOf(S.adm.biz) < 0) S.adm.biz = bl[0];
   call('summary', { month:S.adm.month, biz:S.adm.biz, adminPin:S.admin.pin }).then(function(d){
     S.adm.cache.sum = d;
-    var info = S.admin.info, tot = { minutes:0, base:0, juhyu:0, gross:0, tax:0, local:0, net:0 };
+    var info = S.admin.info, tot = { minutes:0, base:0, juhyu:0, extraTotal:0, gross:0, tax:0, local:0, net:0 };
     var bizBar = bl.length > 1 ? '<div class="seg">' + bl.map(function(b){ return '<button class="' + (b === d.biz ? 'on' : '') + '" onclick="S.adm.biz=\'' + esc(b) + '\';renderAdmin()">' + esc(b) + '</button>'; }).join('') + '</div>' : '';
     var h = monthNav('renderAdmin') + bizBar + '<span class="sp"></span><button class="btn or" onclick="exportXlsx()">⬇ ' + esc(d.biz || '') + ' 엑셀 다운로드</button>' + (d.rows.length ? '<button class="btn dk" onclick="openSlips(-1)">🧾 전체 급여명세서</button>' : '') + '</div>';
     if (!d.rows.length) h += '<div class="empty">' + esc(d.biz || '') + ' 직원·기록이 없어요</div>';
-    h += '<div class="scroll"><table><tr><th>이름</th><th class="n">근무일</th><th class="n">근무시간</th><th class="n hide-m">시급</th><th class="n">기본급</th><th class="n">주휴수당</th><th class="n">총지급</th><th class="n hide-m">소득세3%</th><th class="n hide-m">지방세0.3%</th><th class="n">실지급</th><th></th></tr>';
+    h += '<div class="scroll"><table><tr><th>이름</th><th class="n">근무일</th><th class="n">근무시간</th><th class="n hide-m">시급</th><th class="n">기본급</th><th class="n">주휴수당</th><th class="n">추가지급</th><th class="n">총지급</th><th class="n hide-m">소득세3%</th><th class="n hide-m">지방세0.3%</th><th class="n">실지급</th><th></th></tr>';
     d.rows.forEach(function(r, i){
-      Object.keys(tot).forEach(function(k){ tot[k] += r[k]; });
+      Object.keys(tot).forEach(function(k){ tot[k] += (r[k] || 0); });
+      var ten = tenureDue(r);
       h += '<tr class="click" onclick="toggleWk(' + i + ')"><td><b>' + esc(r.name) + '</b> ' + (r.missing ? '<span class="tag r">누락 ' + r.missing + '</span>' : '') +
         (r.late ? ' <span class="tag r">지각 ' + r.late + '</span>' : '') + (r.early ? ' <span class="tag r">조퇴 ' + r.early + '</span>' : '') + (r.otPending ? ' <span class="tag o">연장 확인 ' + r.otPending + '</span>' : '') +
-        (r.noJuhyu ? ' <span class="tag">주휴 제외</span>' : (r.juhyu ? ' <span class="tag o">주휴</span>' : '')) + '</td><td class="n">' + r.days + '</td><td class="n">' + hm(r.minutes) +
-        '</td><td class="n hide-m">' + won(r.wage) + '</td><td class="n">' + won(r.base) + '</td><td class="n">' + won(r.juhyu) + '</td><td class="n"><b>' + won(r.gross) +
-        '</b></td><td class="n hide-m">' + won(r.tax) + '</td><td class="n hide-m">' + won(r.local) + '</td><td class="n"><b>' + won(r.net) + '</b></td><td><button class="btn sm" onclick="event.stopPropagation();openSlips(' + i + ')">명세서</button></td></tr>';
+        (r.noJuhyu ? ' <span class="tag">주휴 제외</span>' : (r.juhyu ? ' <span class="tag o">주휴</span>' : '')) + (ten ? ' <span class="tag b">🎉 근속 ' + ten.label + ' 보너스 대상</span>' : '') + '</td><td class="n">' + r.days + '</td><td class="n">' + hm(r.minutes) +
+        '</td><td class="n hide-m">' + won(r.wage) + '</td><td class="n">' + won(r.base) + '</td><td class="n">' + won(r.juhyu) + '</td><td class="n"' + ((r.extras || []).length ? ' title="' + esc(r.extras.map(function(e){ return e.label + ' ' + won(e.amount); }).join(', ')) + '"' : '') + '>' + (r.extraTotal ? won(r.extraTotal) : '-') + '</td><td class="n"><b>' + won(r.gross) +
+        '</b></td><td class="n hide-m">' + won(r.tax) + '</td><td class="n hide-m">' + won(r.local) + '</td><td class="n"><b>' + won(r.net) + '</b></td><td style="white-space:nowrap"><button class="btn sm" onclick="event.stopPropagation();extraEdit(' + i + ')">＋지급</button> <button class="btn sm" onclick="event.stopPropagation();openSlips(' + i + ')">명세서</button></td></tr>';
       h += r.weeks.map(function(w){
         return '<tr class="wk wk' + i + '" style="display:none"><td colspan="2">&nbsp;&nbsp;' + dlabel(w.from) + '~' + dlabel(w.to) + '</td><td class="n">' + hm(w.minutes) +
-          '</td><td colspan="2">' + (w.eligible ? '<span class="tag o">15시간 이상</span>' : '<span class="sub">15시간 미만</span>') + '</td><td class="n">' + (w.juhyu ? won(w.juhyu) : '-') + '</td><td colspan="5"></td></tr>';
+          '</td><td colspan="2">' + (w.eligible ? '<span class="tag o">15시간 이상</span>' : '<span class="sub">15시간 미만</span>') + '</td><td class="n">' + (w.juhyu ? won(w.juhyu) : '-') + '</td><td colspan="6"></td></tr>';
       }).join('');
     });
     h += '<tr><td><b>합계</b></td><td></td><td class="n"><b>' + hm(tot.minutes) + '</b></td><td class="hide-m"></td><td class="n"><b>' + won(tot.base) + '</b></td><td class="n"><b>' + won(tot.juhyu) +
-      '</b></td><td class="n"><b>' + won(tot.gross) + '</b></td><td class="n hide-m">' + won(tot.tax) + '</td><td class="n hide-m">' + won(tot.local) + '</td><td class="n"><b>' + won(tot.net) + '</b></td><td></td></tr></table></div>';
+      '</b></td><td class="n"><b>' + won(tot.extraTotal) + '</b></td><td class="n"><b>' + won(tot.gross) + '</b></td><td class="n hide-m">' + won(tot.tax) + '</td><td class="n hide-m">' + won(tot.local) + '</td><td class="n"><b>' + won(tot.net) + '</b></td><td></td></tr></table></div>';
     h += '<div class="note">이름을 누르면 주별 근무시간과 주휴수당이 보여요. 주휴수당은 월~일 한 주 근무가 ' + info.juhyuHours + '시간 이상이면 (근무시간÷40×8)×시급으로 계산하고, ' +
       '일요일이 이번 달에 속한 주를 이번 달 정산에 넣었어요. 사업자별로 따로 계산해요(근무지 → 사업자는 설정 탭). 3.3%는 소득세 3%·지방소득세 0.3%(10원 미만 절사).' +
       (info.breakAuto ? ' 휴게시간 자동 차감 중.' : ' 휴게시간은 차감하지 않아요.') + '<br>근무시간은 스케줄 기준이에요: 일찍 출근해도 스케줄 시작부터, 지각 ' + info.lateGrace + '분 이내는 정시, 퇴근은 종료 ' + info.earlyGrace + '분 전부터 정상(종료 시간까지). 그보다 일찍 가면 조퇴(실제 시간), 늦게 퇴근은 연장 승인한 것만 인정. 스케줄이 없는 날은 실제 기록 기준.</div>';
@@ -555,6 +556,50 @@ function admSum(){
   }).catch(aErr);
 }
 function toggleWk(i){ [].forEach.call(document.querySelectorAll('.wk' + i), function(r){ r.style.display = r.style.display === 'none' ? '' : 'none'; }); }
+
+/* 추가 지급 (보너스·수당) */
+var EXTRA_PRESETS = [['장기근속 보너스(6개월)', 50000], ['장기근속 보너스(1년)', 100000]];
+function tenureDue(r){
+  var s = (S.adm.staff || []).filter(function(x){ return x.id === r.staffId; })[0];
+  if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s.joined || '')) return null;
+  if ((r.extras || []).some(function(e){ return /근속/.test(e.label); })) return null;
+  var m = S.adm.month, j = s.joined.slice(0, 7);
+  if (addMonth(j, 6) === m) return { label:'6개월', idx:0 };
+  if (addMonth(j, 12) === m) return { label:'1년', idx:1 };
+  return null;
+}
+function payRows(r, noJ){
+  var L = [['기본급 <span class="f">(' + (Math.round(r.minutes / 60 * 100) / 100) + '시간 × ' + won(r.wage) + ')</span>', won(r.base)]];
+  if (!noJ) L.push(['주휴수당', won(r.juhyu)]);
+  (r.extras || []).forEach(function(e){ L.push([esc(e.label) + (e.memo ? ' <span class="f">(' + esc(e.memo) + ')</span>' : ''), won(e.amount)]); });
+  var R = [['소득세 (3%)', won(r.tax)], ['지방소득세 (0.3%)', won(r.local)]];
+  var n = Math.max(L.length, R.length), h = '';
+  for (var i = 0; i < n; i++){ var a = L[i] || ['', ''], b = R[i] || ['', ''];
+    h += '<tr><td>' + a[0] + '</td><td class="n">' + a[1] + '</td><td>' + b[0] + '</td><td class="n">' + b[1] + '</td></tr>'; }
+  return h;
+}
+function extraEdit(i){
+  var d = S.adm.cache.sum, r = d.rows[i], ten = tenureDue(r);
+  var list = (r.extras || []).map(function(e){ return '<div class="li"><b>' + esc(e.label) + '</b><span>' + won(e.amount) + '</span>' + (e.memo ? '<span class="sub">' + esc(e.memo) + '</span>' : '') +
+    '<span class="sp"></span><button class="btn sm red" onclick="extraDel(\'' + e.id + '\')">삭제</button></div>'; }).join('');
+  openModal('<h3>' + esc(r.name) + ' · ' + mlabel(d.month) + ' 추가 지급</h3><div class="hint">보너스·수당을 넣으면 총지급·3.3% 공제·명세서에 같이 반영돼요.' + (ten ? ' 이번 달 근속 ' + ten.label + ' 보너스 대상이에요.' : '') + '</div>' +
+    (list ? '<div class="list">' + list + '</div>' : '') +
+    '<div class="form"><label>항목</label><select id="x_preset" onchange="extraPreset()"><option value="">직접 입력</option>' +
+    EXTRA_PRESETS.map(function(p, k){ return '<option value="' + k + '"' + (ten && ten.idx === k ? ' selected' : '') + '>' + p[0] + ' · ' + won(p[1]) + '</option>'; }).join('') + '</select>' +
+    '<div class="two"><div><label>항목 이름</label><input id="x_label"></div><div><label>금액 (원)</label><input id="x_amount" inputmode="numeric"></div></div>' +
+    '<label>메모</label><input id="x_memo" placeholder="예: 입사 2026-05-xx"></div>' +
+    '<div class="row" style="margin-top:18px"><span class="sp"></span><button class="btn" onclick="closeModal()">닫기</button><button class="btn or" id="x_save" onclick="extraSave(' + i + ')">추가</button></div>');
+  extraPreset();
+}
+function extraPreset(){ var v = $('x_preset').value; if (v === '') return; var p = EXTRA_PRESETS[+v]; $('x_label').value = p[0]; $('x_amount').value = p[1]; }
+function extraSave(i){
+  var d = S.adm.cache.sum, r = d.rows[i];
+  $('x_save').disabled = true;
+  adm('extraSave', { item:{ month:d.month, biz:d.biz, staffId:r.staffId, label:$('x_label').value, amount:$('x_amount').value, memo:$('x_memo').value } })
+    .then(function(){ closeModal(); toast('추가 지급을 넣었어요'); renderAdmin(); }).catch(function(e){ $('x_save').disabled = false; toast(e.message); });
+}
+function extraDel(id){ if (!confirm('이 지급 항목을 삭제할까요?')) return;
+  adm('extraDelete', { id:id }).then(function(){ closeModal(); toast('삭제했어요'); renderAdmin(); }).catch(function(e){ toast(e.message); }); }
 
 /* 개인별 급여명세서 (인쇄·PDF 저장) */
 function slipHtml(d, r){
@@ -572,9 +617,7 @@ function slipHtml(d, r){
   return '<section class="slip"><div class="hd"><div><div class="ttl">급여명세서</div><div class="sub">' + p[0] + '년 ' + (+p[1]) + '월분</div></div><div class="biz">' + esc(bizName) + '</div></div>' +
     '<table class="info"><tr><th>성명</th><td><b>' + esc(r.name) + '</b></td><th>근무기간</th><td>' + d.from.replace(/-/g, '.') + ' ~ ' + d.to.replace(/-/g, '.') + '</td></tr>' +
     '<tr><th>시급</th><td>' + won(r.wage) + '</td><th>근무일수 / 인정시간</th><td>' + r.days + '일 / ' + hk(r.minutes) + '</td></tr></table>' +
-    '<h4>지급·공제 내역</h4><table class="pay"><tr><th colspan="2">지급</th><th colspan="2">공제</th></tr>' +
-    '<tr><td>기본급 <span class="f">(' + (Math.round(r.minutes / 60 * 100) / 100) + '시간 × ' + won(r.wage) + ')</span></td><td class="n">' + won(r.base) + '</td><td>소득세 (3%)</td><td class="n">' + won(r.tax) + '</td></tr>' +
-    '<tr><td>' + (noJ ? '' : '주휴수당') + '</td><td class="n">' + (noJ ? '' : won(r.juhyu)) + '</td><td>지방소득세 (0.3%)</td><td class="n">' + won(r.local) + '</td></tr>' +
+    '<h4>지급·공제 내역</h4><table class="pay"><tr><th colspan="2">지급</th><th colspan="2">공제</th></tr>' + payRows(r, noJ) +
     '<tr class="tot"><td>지급 합계</td><td class="n">' + won(r.gross) + '</td><td>공제 합계</td><td class="n">' + won(r.tax + r.local) + '</td></tr></table>' +
     '<div class="net"><span>실지급액</span><b>' + won(r.net) + '</b></div>' +
     (wkH ? '<h4>주휴수당 계산 (월~일, 주 ' + (info.juhyuHours || 15) + '시간 이상)</h4><table class="wk"><tr><th>주</th><th class="n">근무시간</th><th class="c">해당</th><th class="n">주휴수당</th></tr>' + wkH + '</table>' : '') +
@@ -609,8 +652,8 @@ function openSlips(i){
 
 function exportXlsx(){
   var d = S.adm.cache.sum; if (!d) return;
-  var sum = [['이름','근무일수','인정시간(시간)','시급','기본급','주휴수당','총지급액','소득세(3%)','지방소득세(0.3%)','공제합계','실지급액','누락기록','지각','조퇴','연장 미승인']];
-  d.rows.forEach(function(r){ sum.push([r.name, r.days, +(r.minutes/60).toFixed(2), r.wage, r.base, r.juhyu, r.gross, r.tax, r.local, r.tax + r.local, r.net, r.missing, r.late, r.early, r.otPending]); });
+  var sum = [['이름','근무일수','인정시간(시간)','시급','기본급','주휴수당','추가지급','추가지급 내역','총지급액','소득세(3%)','지방소득세(0.3%)','공제합계','실지급액','누락기록','지각','조퇴','연장 미승인']];
+  d.rows.forEach(function(r){ sum.push([r.name, r.days, +(r.minutes/60).toFixed(2), r.wage, r.base, r.juhyu, r.extraTotal || 0, (r.extras || []).map(function(e){ return e.label + ' ' + e.amount; }).join(', '), r.gross, r.tax, r.local, r.tax + r.local, r.net, r.missing, r.late, r.early, r.otPending]); });
   var wk = [['이름','주 시작','주 끝','주 근무시간(시간)','15시간 이상','주휴수당']];
   d.rows.forEach(function(r){ r.weeks.forEach(function(w){ wk.push([r.name, w.from, w.to, +(w.minutes/60).toFixed(2), w.eligible ? 'O' : '', w.juhyu]); }); });
   var det = [['날짜','요일','이름','매장','스케줄','출근','퇴근','실제근무(분)','인정시간(시간)','인정(분)','지각·조퇴·연장','메모','수정내역']];
