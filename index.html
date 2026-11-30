@@ -620,7 +620,7 @@ function slipHtml(d, r){
         '</td><td class="n">' + (x.minutes === '' ? '-' : hm(x.minutes)) + '</td><td class="nt">' + esc(note) + '</td></tr>'; }).join('')
     : '<tr><td colspan="7" class="c">이번 달 근무 기록이 없어요</td></tr>';
   var noJ = r.noJuhyu || !r.juhyu;
-  var wkH = noJ ? '' : r.weeks.filter(function(w){ return w.minutes > 0; }).map(function(w){
+  var wkH = noJ ? '' : r.weeks.filter(function(w){ return w.juhyu > 0; }).map(function(w){
       return '<tr><td>' + dlabel(w.from) + ' ~ ' + dlabel(w.to) + '</td><td class="n">' + hm(w.minutes) + '</td><td class="c">' + (w.eligible ? 'O' : '-') + '</td><td class="n">' + (w.juhyu ? won(w.juhyu) : '-') + '</td></tr>'; }).join('');
   return '<section class="slip"><div class="hd"><div><div class="ttl">급여명세서</div><div class="sub">' + p[0] + '년 ' + (+p[1]) + '월분</div></div><div class="biz">' + esc(bizName) + '</div></div>' +
     '<table class="info"><tr><th>성명</th><td><b>' + esc(r.name) + '</b></td><th>근무기간</th><td>' + d.from.replace(/-/g, '.') + ' ~ ' + d.to.replace(/-/g, '.') + '</td></tr>' +
