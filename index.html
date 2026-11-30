@@ -538,7 +538,7 @@ function admSum(){
       Object.keys(tot).forEach(function(k){ tot[k] += r[k]; });
       h += '<tr class="click" onclick="toggleWk(' + i + ')"><td><b>' + esc(r.name) + '</b> ' + (r.missing ? '<span class="tag r">누락 ' + r.missing + '</span>' : '') +
         (r.late ? ' <span class="tag r">지각 ' + r.late + '</span>' : '') + (r.early ? ' <span class="tag r">조퇴 ' + r.early + '</span>' : '') + (r.otPending ? ' <span class="tag o">연장 확인 ' + r.otPending + '</span>' : '') +
-        (r.weeks.some(function(w){ return w.eligible; }) ? ' <span class="tag o">주휴</span>' : '') + '</td><td class="n">' + r.days + '</td><td class="n">' + hm(r.minutes) +
+        (r.noJuhyu ? ' <span class="tag">주휴 제외</span>' : (r.juhyu ? ' <span class="tag o">주휴</span>' : '')) + '</td><td class="n">' + r.days + '</td><td class="n">' + hm(r.minutes) +
         '</td><td class="n hide-m">' + won(r.wage) + '</td><td class="n">' + won(r.base) + '</td><td class="n">' + won(r.juhyu) + '</td><td class="n"><b>' + won(r.gross) +
         '</b></td><td class="n hide-m">' + won(r.tax) + '</td><td class="n hide-m">' + won(r.local) + '</td><td class="n"><b>' + won(r.net) + '</b></td><td><button class="btn sm" onclick="event.stopPropagation();openSlips(' + i + ')">명세서</button></td></tr>';
       h += r.weeks.map(function(w){
@@ -566,14 +566,14 @@ function slipHtml(d, r){
       return '<tr><td>' + dlabel(x.date) + '</td><td>' + esc(x.store) + '</td><td>' + esc(x.sched || '-') + '</td><td>' + esc(x.in || '-') + '</td><td>' + esc(x.out || '-') +
         '</td><td class="n">' + (x.minutes === '' ? '-' : hm(x.minutes)) + '</td><td class="nt">' + esc(note) + '</td></tr>'; }).join('')
     : '<tr><td colspan="7" class="c">이번 달 근무 기록이 없어요</td></tr>';
-  var wkH = r.weeks.filter(function(w){ return w.minutes > 0; }).map(function(w){
+  var wkH = r.noJuhyu ? '' : r.weeks.filter(function(w){ return w.minutes > 0; }).map(function(w){
       return '<tr><td>' + dlabel(w.from) + ' ~ ' + dlabel(w.to) + '</td><td class="n">' + hm(w.minutes) + '</td><td class="c">' + (w.eligible ? 'O' : '-') + '</td><td class="n">' + (w.juhyu ? won(w.juhyu) : '-') + '</td></tr>'; }).join('');
   return '<section class="slip"><div class="hd"><div><div class="ttl">급여명세서</div><div class="sub">' + p[0] + '년 ' + (+p[1]) + '월분</div></div><div class="biz">' + esc(bizName) + '</div></div>' +
     '<table class="info"><tr><th>성명</th><td><b>' + esc(r.name) + '</b></td><th>근무기간</th><td>' + d.from.replace(/-/g, '.') + ' ~ ' + d.to.replace(/-/g, '.') + '</td></tr>' +
     '<tr><th>시급</th><td>' + won(r.wage) + '</td><th>근무일수 / 인정시간</th><td>' + r.days + '일 / ' + hk(r.minutes) + '</td></tr></table>' +
     '<h4>지급·공제 내역</h4><table class="pay"><tr><th colspan="2">지급</th><th colspan="2">공제</th></tr>' +
     '<tr><td>기본급 <span class="f">(' + (Math.round(r.minutes / 60 * 100) / 100) + '시간 × ' + won(r.wage) + ')</span></td><td class="n">' + won(r.base) + '</td><td>소득세 (3%)</td><td class="n">' + won(r.tax) + '</td></tr>' +
-    '<tr><td>주휴수당</td><td class="n">' + won(r.juhyu) + '</td><td>지방소득세 (0.3%)</td><td class="n">' + won(r.local) + '</td></tr>' +
+    '<tr><td>' + (r.noJuhyu ? '' : '주휴수당') + '</td><td class="n">' + (r.noJuhyu ? '' : won(r.juhyu)) + '</td><td>지방소득세 (0.3%)</td><td class="n">' + won(r.local) + '</td></tr>' +
     '<tr class="tot"><td>지급 합계</td><td class="n">' + won(r.gross) + '</td><td>공제 합계</td><td class="n">' + won(r.tax + r.local) + '</td></tr></table>' +
     '<div class="net"><span>실지급액</span><b>' + won(r.net) + '</b></div>' +
     (wkH ? '<h4>주휴수당 계산 (월~일, 주 ' + (info.juhyuHours || 15) + '시간 이상)</h4><table class="wk"><tr><th>주</th><th class="n">근무시간</th><th class="c">해당</th><th class="n">주휴수당</th></tr>' + wkH + '</table>' : '') +
@@ -733,7 +733,7 @@ function admStaff(){
     var h = '<div class="row" style="margin-bottom:12px"><span class="sp"></span><button class="btn or" onclick="staffEdit(null)">+ 직원 추가</button></div>';
     h += l.length ? '<div class="scroll"><table><tr><th>ID</th><th>이름</th><th>PIN</th><th>근무지</th><th class="n">시급</th><th class="hide-m">연락처</th><th class="hide-m">입사일</th><th>상태</th><th></th></tr>' + l.map(function(s){
       return '<tr><td class="sub">' + esc(s.id) + '</td><td><b>' + esc(s.name) + '</b></td><td>' + (s.pin ? esc(s.pin) : '<span class="sub">없음</span>') + '</td><td>' + esc(s.store || '전체') + '</td><td class="n">' + (s.wage ? won(s.wage) : '<span class="sub">기본</span>') +
-        '</td><td class="hide-m">' + esc(s.phone) + '</td><td class="hide-m">' + esc(s.joined) + '</td><td>' + (s.status.indexOf('퇴사') >= 0 ? '<span class="tag">퇴사</span>' : '<span class="tag o">재직</span>') +
+        '</td><td class="hide-m">' + esc(s.phone) + '</td><td class="hide-m">' + esc(s.joined) + '</td><td>' + (s.status.indexOf('퇴사') >= 0 ? '<span class="tag">퇴사</span>' : '<span class="tag o">재직</span>') + (String(s.noJuhyu || '').toUpperCase() === 'Y' ? ' <span class="tag">주휴 제외</span>' : '') +
         '</td><td><button class="btn sm" onclick="staffEdit(\'' + s.id + '\')">수정</button></td></tr>'; }).join('') + '</table></div>' : '<div class="empty">아직 직원이 없어요</div>';
     h += '<div class="note">🔒 통장(은행·계좌), 주민등록번호, 주소, 비상연락처는 직원 [수정] 창 아래 <b>민감정보</b>에서 보고 고칠 수 있어요. ' +
       '관리자 PIN으로 로그인했을 때만 보이고, 저장은 구글시트 \'직원정보(비공개)\' 탭에 돼요. 관리자 PIN은 다른 사람에게 알려주지 마세요.</div>';
@@ -749,6 +749,7 @@ function staffEdit(id){
     '<div class="two"><div><label>시급 (원)</label><input id="h_wage" inputmode="numeric" placeholder="' + S.admin.info.defaultWage + '" value="' + esc(s.wage) + '"></div><div><label>연락처</label><input id="h_phone" inputmode="tel" value="' + esc(s.phone) + '"></div></div>' +
     '<div class="two"><div><label>입사일</label><input type="date" id="h_joined" value="' + esc(s.joined) + '"></div><div><label>상태</label><select id="h_status"><option' + (s.status !== '퇴사' ? ' selected' : '') + '>재직</option><option' + (s.status === '퇴사' ? ' selected' : '') + '>퇴사</option></select></div></div>' +
     '<label>퇴사일</label><input type="date" id="h_left" value="' + esc(s.left) + '">' +
+    '<div class="checks" style="margin-top:12px"><label><input type="checkbox" id="h_nojuhyu"' + (String(s.noJuhyu || '').toUpperCase() === 'Y' ? ' checked' : '') + '>주휴수당 제외 (급여·명세서에서 주휴수당 빼기)</label></div>' +
     '<label>메모</label><input id="h_memo" value="' + esc(s.memo) + '"></div>' +
     '<div class="form pv"><div class="pvh">🔒 민감정보 <span class="sub" id="pv_state">' + (id ? '불러오는 중…' : '') + '</span></div>' +
     '<div class="two"><div><label>은행</label><input id="pv_bank"></div><div><label>예금주</label><input id="pv_holder"></div></div>' +
@@ -775,7 +776,7 @@ function staffSave(id){
   var st = [].filter.call(document.querySelectorAll('.h_st'), function(c){ return c.checked; }).map(function(c){ return c.value; });
   $('h_save').disabled = true;
   adm('staffSave', { staff:{ id:id, name:$('h_name').value, pin:$('h_pin').value, store: st.join(','), wage:$('h_wage').value.replace(/[^\d]/g, ''),
-    phone:$('h_phone').value, joined:$('h_joined').value, left:$('h_left').value, status:$('h_status').value, memo:$('h_memo').value } })
+    phone:$('h_phone').value, joined:$('h_joined').value, left:$('h_left').value, status:$('h_status').value, memo:$('h_memo').value, noJuhyu:$('h_nojuhyu').checked } })
     .then(function(r){ var pv = PV.loaded ? pvValues() : null; return pv ? adm('privateSave', { staffId: r.id, info: pv }) : null; })
     .then(function(){ closeModal(); toast('저장했어요'); refreshBoot(); renderAdmin(); }).catch(function(e){ $('h_save').disabled = false; toast(e.message); });
 }
