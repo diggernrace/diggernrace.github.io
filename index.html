@@ -199,6 +199,30 @@ button.fv:active{transform:scale(.98)}
 @media(max-width:700px){ .fgrid{grid-template-columns:repeat(2,1fr);gap:8px} .fv{padding:12px 11px 10px;min-height:96px} .fv .fn{font-size:15px} .fv .ft{font-size:17px} }
 .rept td{vertical-align:top;font-size:13px;line-height:1.45;min-width:60px}.rept td.nw{white-space:nowrap;min-width:0}.rept th{position:sticky;top:0;background:#fff}
 .rept tr.rdone td{color:var(--ink2)}.rept tr.rdone td b{color:var(--ink2)}
+.mnav{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px;position:sticky;top:64px;z-index:5;padding:6px 0;background:var(--bg)}
+.mnav button{padding:7px 12px;border-radius:99px;background:var(--card);box-shadow:var(--sh);font-size:13px;font-weight:700;color:var(--ink2)}
+.mwrap{display:grid;gap:14px;max-width:900px}
+.msec{background:var(--card);border-radius:var(--r);box-shadow:var(--sh);padding:18px 20px;scroll-margin-top:120px}
+.msec h3{margin:0 0 12px;font-size:18px;font-weight:800}
+.msec.notice{background:#FFF6EE;box-shadow:0 0 0 2px #FFD2B3 inset}
+.mol{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.mol li{display:grid;grid-template-columns:28px 1fr;gap:10px;align-items:start;font-size:16px;line-height:1.55}
+.mol .mn{width:26px;height:26px;border-radius:50%;background:var(--or2);color:var(--or-d);font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;margin-top:1px}
+.mol li .mq{grid-column:2}
+.mq{background:var(--g1);border-left:4px solid var(--or);border-radius:10px;padding:10px 14px;font-size:15px;line-height:1.6;color:var(--ink);margin-top:6px}
+.mwarn{background:#fff;border-radius:12px;padding:12px 14px;font-weight:800;font-size:16px;line-height:1.5;margin-bottom:8px;box-shadow:0 0 0 1.5px #FFD2B3 inset}
+.mwarn:before{content:"❗ "}
+.mli{font-size:16px;line-height:1.6;padding-left:16px;position:relative;margin:4px 0}.mli:before{content:"•";position:absolute;left:2px;color:var(--or)}
+.msm{font-size:13px;color:var(--ink2);margin-top:8px;line-height:1.6}
+.mp{margin:4px 0 2px;font-size:15px;color:var(--ink2)}
+.mh4{margin:14px 0 8px;font-size:15px;font-weight:800}
+.mtw{overflow-x:auto}
+.mtbl{width:100%;border-collapse:collapse;font-size:15px}
+.mtbl th{background:var(--g1);color:var(--ink2);font-size:13px;padding:9px 10px;border-bottom:0}
+.mtbl th:first-child{border-radius:10px 0 0 10px}.mtbl th:last-child{border-radius:0 10px 10px 0}
+.mtbl td{padding:11px 10px;vertical-align:top;line-height:1.55;border-bottom:1px solid var(--g1)}
+.mtbl td.mk{font-weight:800;white-space:nowrap;color:var(--ink)}
+@media(max-width:700px){ .msec{padding:16px} .mol li{font-size:15px} .mnav{top:56px;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none} .mnav button{white-space:nowrap;flex:none} .mtbl{font-size:14px} }
 </style>
 </head>
 <body>
@@ -1287,16 +1311,62 @@ function renderManual(){
   $('view').innerHTML = manualHtml();
 }
 function fleetRedraw(){ if (S.tab === 'manual') renderManual(); else fleetDraw(); }
+function manualRender(m){
+  if (!/^#\s/m.test(m)) return '<div class="note manual">' + esc(m) + '</div>';
+  var secs = [], cur = null;
+  m.split('\n').forEach(function(line){
+    var t = line.replace(/\s+$/, '');
+    if (/^#\s+/.test(t)){ cur = { title: t.replace(/^#\s+/, ''), lines: [] }; secs.push(cur); return; }
+    if (!cur){ cur = { title: '', lines: [] }; secs.push(cur); }
+    cur.lines.push(t);
+  });
+  var body = function(lines){
+    var html = '', i = 0, ol = [];
+    var flushOl = function(){ if (ol.length){ html += '<ol class="mol">' + ol.join('') + '</ol>'; ol = []; } };
+    while (i < lines.length){
+      var t = lines[i].trim();
+      if (/^\|/.test(t)){
+        flushOl();
+        var rows = [];
+        while (i < lines.length && /^\|/.test(lines[i].trim())){ rows.push(lines[i].trim().replace(/^\||\|$/g, '').split('|').map(function(c){ return c.trim(); })); i++; }
+        html += '<div class="mtw"><table class="mtbl"><tr>' + rows[0].map(function(c){ return '<th>' + esc(c) + '</th>'; }).join('') + '</tr>' +
+          rows.slice(1).map(function(r){ return '<tr>' + r.map(function(c, k){ return k === 0 ? '<td class="mk">' + esc(c) + '</td>' : '<td>' + esc(c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</table></div>';
+        continue;
+      }
+      var mm = t.match(/^(\d+)\.\s+(.*)$/);
+      if (mm){ ol.push('<li><span class="mn">' + mm[1] + '</span><span>' + esc(mm[2]) + '</span></li>'); i++; continue; }
+      if (/^>\s?/.test(t) && ol.length){ ol[ol.length - 1] = ol[ol.length - 1].replace(/<\/li>$/, '<div class="mq">' + esc(t.replace(/^>\s?/, '')) + '</div></li>'); i++; continue; }
+      flushOl();
+      if (!t) html += '';
+      else if (/^##\s+/.test(t)) html += '<h4 class="mh4">' + esc(t.replace(/^##\s+/, '')) + '</h4>';
+      else if (/^!\s?/.test(t)) html += '<div class="mwarn">' + esc(t.replace(/^!\s?/, '')) + '</div>';
+      else if (/^>\s?/.test(t)) html += '<div class="mq">' + esc(t.replace(/^>\s?/, '')) + '</div>';
+      else if (/^[-•]\s+/.test(t)) html += '<div class="mli">' + esc(t.replace(/^[-•]\s+/, '')) + '</div>';
+      else if (/^※/.test(t)) html += '<div class="msm">' + esc(t) + '</div>';
+      else html += '<p class="mp">' + esc(t) + '</p>';
+      i++;
+    }
+    flushOl();
+    return html;
+  };
+  var nav = secs.filter(function(x){ return x.title; }).map(function(x, k){ return '<button onclick="document.getElementById(\'msec' + k + '\').scrollIntoView({behavior:\'smooth\',block:\'start\'})">' + esc(x.title) + '</button>'; }).join('');
+  var k = 0;
+  return '<div class="mnav">' + nav + '</div><div class="mwrap">' + secs.map(function(x){
+    return '<section class="msec' + (/공지/.test(x.title) ? ' notice' : '') + '"' + (x.title ? ' id="msec' + (k++) + '"' : '') + '>' + (x.title ? '<h3>' + esc(x.title) + '</h3>' : '') + body(x.lines) + '</section>';
+  }).join('') + '</div>';
+}
 function manualHtml(){
   var m = FL.data.manual;
   return '<div class="row" style="margin-bottom:12px"><h2 style="margin:4px 2px">' + esc(S.store) + ' 업무매뉴얼</h2><span class="sp"></span>' +
     (isAdm() ? '<button class="btn sm" onclick="manualEdit()">✏️ 수정</button>' : '') + '</div>' +
-    (m ? '<div class="note manual">' + esc(m) + '</div>' : '<div class="empty">등록된 매뉴얼이 없어요.' + (isAdm() ? ' 수정 버튼으로 입력해주세요.' : '') + '</div>');
+    (m ? manualRender(m) : '<div class="empty">등록된 매뉴얼이 없어요.' + (isAdm() ? ' 수정 버튼으로 입력해주세요.' : '') + '</div>');
 }
 function manualEdit(){
-  openModal('<h3>매뉴얼 수정</h3><div class="hint">' + esc(S.store) + ' · 줄바꿈 그대로 보여요</div><textarea id="m_body" style="width:100%;height:55vh;font:inherit;font-size:15px;padding:12px;border:1.5px solid var(--g2);border-radius:12px">' + esc(FL.data.manual) + '</textarea>' +
+  openModal('<h3>매뉴얼 수정</h3><div class="hint">' + esc(S.store) + '</div>' +
+    '<div class="note" style="margin:0 0 10px;font-size:12px;line-height:1.7"><b># 제목</b> 새 카드 · <b>1. 내용</b> 순서 · <b>- 내용</b> 항목 · <b>! 내용</b> 강조(주황) · <b>&gt; 내용</b> 안내 멘트 · <b>| 칸 | 칸 |</b> 표(첫 줄 제목) · <b>※</b> 참고</div>' +
+    '<textarea id="m_body" style="width:100%;height:55vh;font:inherit;font-size:14px;line-height:1.6;padding:12px;border:1.5px solid var(--g2);border-radius:12px">' + esc(FL.data.manual) + '</textarea>' +
     '<div class="acts"><button class="btn" onclick="closeModal()">닫기</button><button class="btn or" id="m_go" onclick="manualSave()">저장</button></div>');
-  $('box').style.maxWidth = '760px';
+  $('box').style.maxWidth = '820px';
 }
 function manualSave(){
   $('m_go').disabled = true;
