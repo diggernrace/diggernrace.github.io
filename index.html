@@ -194,7 +194,10 @@ button.fv:active{transform:scale(.98)}
 .fv.bad{background:#FFF1F1;border-color:#F5C2C3}.fv.bad .fn{color:var(--red)}
 .fv.idle{background:#F4F2EE;opacity:.75}
 .manual{white-space:pre-wrap;font-size:15px;line-height:1.75;padding:18px 20px;margin-top:0}
+.rept{max-height:none}
 @media(max-width:700px){ .fgrid{grid-template-columns:repeat(2,1fr);gap:8px} .fv{padding:12px 11px 10px;min-height:96px} .fv .fn{font-size:15px} .fv .ft{font-size:17px} }
+.rept td{vertical-align:top;font-size:13px;line-height:1.45;min-width:60px}.rept td.nw{white-space:nowrap;min-width:0}.rept th{position:sticky;top:0;background:#fff}
+.rept tr.rdone td{color:var(--ink2)}.rept tr.rdone td b{color:var(--ink2)}
 </style>
 </head>
 <body>
@@ -1164,13 +1167,7 @@ function rentHistory(m){
 /* 차량·고장 */
 function carsHtml(){
   var d = FL.data, st = fleetState();
-  var html = '<div class="row"><h2 style="margin:4px 2px 12px">고장·수리 중 (' + d.open.length + ')</h2><span class="sp"></span><button class="btn or sm" onclick="repairEdit(\'\')">＋ 고장 접수</button></div>';
-  var open = d.open.slice().sort(function(a, b){ return (a.status === '수리중') - (b.status === '수리중') || (a.reported < b.reported ? 1 : -1); });
-  html += open.length ? '<div class="list">' + open.map(function(r){
-    return '<div class="li click" onclick="repairEdit(\'' + r.id + '\')" style="cursor:pointer"><span class="tag ' + (r.status === '수리중' ? 'o' : 'r') + '">' + esc(r.status) + '</span><b>' + esc(r.vehicle) + '</b>' +
-      '<span>' + esc(r.symptom) + '</span><span class="sp"></span><span class="sub">' + (r.running === 'O' ? '운행 가능' : '운행 불가') + (r.reported ? ' · ' + r.reported.slice(5).replace('-', '/') + ' 접수' : '') + '</span>' +
-      (r.progress || r.parts ? '<div class="sub" style="flex-basis:100%">' + esc([r.progress, r.parts ? '부품 ' + r.parts + (r.arrived ? ' (' + r.arrived + ')' : '') : ''].filter(String).join(' · ')) + '</div>' : '') + '</div>';
-  }).join('') + '</div>' : '<div class="empty">고장 차량이 없어요 👍</div>';
+  var html = repairsHtml();
   html += '<div class="row" style="margin-top:28px"><h2 style="margin:0 2px">차량 목록 (' + d.vehicles.length + '대)</h2><span class="sp"></span>' +
     (isAdm() ? '<button class="btn sm" onclick="vehEdit(\'\')">＋ 차량 추가</button>' : '<span class="sub" style="font-size:13px;color:var(--g3)">차량 추가·수정은 관리자 로그인 후 가능해요</span>') + '</div>';
   html += '<div class="scroll" style="margin-top:12px"><table><tr><th class="n">#</th><th>차량명</th><th>옵션</th><th>상태</th><th>비고</th>' + (isAdm() ? '<th></th>' : '') + '</tr>' + d.vehicles.map(function(v, i){
@@ -1179,10 +1176,35 @@ function carsHtml(){
       (b ? '<span class="tag r">고장</span>' : is ? '<span class="tag o">수리중·운행</span>' : v.state !== '운행' ? '<span class="tag">' + esc(v.state) + '</span>' : r ? '<span class="tag b">대여 중</span>' : '<span class="tag">운행</span>') +
       '</td><td class="sub">' + esc(v.memo) + '</td>' + (isAdm() ? '<td class="n" onclick="event.stopPropagation()"><button class="btn sm" onclick="vehMove(' + i + ',-1)"' + (i ? '' : ' disabled') + '>▲</button> <button class="btn sm" onclick="vehMove(' + i + ',1)"' + (i < d.vehicles.length - 1 ? '' : ' disabled') + '>▼</button></td>' : '') + '</tr>';
   }).join('') + '</table></div>';
-  html += '<div class="row" style="margin-top:28px"><h2 style="margin:0 2px">수리 완료 이력 (' + d.done.length + ')</h2><span class="sp"></span><button class="btn sm" onclick="FL.showDone=!FL.showDone;fleetDraw()">' + (FL.showDone ? '접기' : '펼치기') + '</button></div>';
-  if (FL.showDone) html += d.done.length ? '<div class="scroll" style="margin-top:12px"><table><tr><th>완료일</th><th>차량</th><th>고장 내용</th><th>수리 내용</th><th>비고</th></tr>' + d.done.map(function(r){
-    return '<tr class="click" onclick="repairEdit(\'' + r.id + '\')"><td>' + (r.done ? r.done.slice(5).replace('-', '/') : '-') + '</td><td><b>' + esc(r.vehicle) + '</b></td><td>' + esc(r.symptom) + '</td><td>' + esc(r.fix) + '</td><td class="sub">' + esc(r.memo) + '</td></tr>';
-  }).join('') + '</table></div>' : '<div class="empty">없음</div>';
+  return html;
+}
+function repDate(r){ return r.reported || r.done || ''; }
+function mdShort(v){ if (!v) return '-'; var p = v.split('-'); return p.length === 3 ? (p[0] !== todayStr().slice(0, 4) ? p[0].slice(2) + '.' : '') + (+p[1]) + '/' + (+p[2]) : v; }
+function repairsHtml(){
+  var d = FL.data, all = d.open.concat(d.done), f = FL.rf || 'all', desc = FL.rdesc !== false;
+  var cnt = { '고장': 0, '수리중': 0, '수리완료': 0 }; all.forEach(function(r){ cnt[r.status] = (cnt[r.status] || 0) + 1; });
+  var list = all.filter(function(r){ return f === 'all' || (f === 'open' ? r.status !== '수리완료' : r.status === '수리완료'); });
+  list.sort(function(a, b){
+    var x = repDate(a), y = repDate(b);
+    if (!x && !y) return a.id < b.id ? -1 : 1;
+    if (!x) return 1; if (!y) return -1;
+    if (x === y) return a.id < b.id ? (desc ? 1 : -1) : (desc ? -1 : 1);
+    return (x < y ? -1 : 1) * (desc ? -1 : 1);
+  });
+  var seg = [['all','전체 ' + all.length],['open','고장·수리중 ' + (cnt['고장'] + cnt['수리중'])],['done','수리완료 ' + cnt['수리완료']]].map(function(o){
+    return '<button class="' + (f === o[0] ? 'on' : '') + '" onclick="FL.rf=\'' + o[0] + '\';fleetDraw()">' + o[1] + '</button>'; }).join('');
+  var html = '<div class="row" style="margin-bottom:12px"><h2 style="margin:4px 2px">고장·수리 기록</h2><div class="seg">' + seg + '</div>' +
+    '<button class="btn sm" onclick="FL.rdesc=' + (desc ? 'false' : 'true') + ';fleetDraw()">' + (desc ? '↓ 최신순' : '↑ 오래된순') + '</button><span class="sp"></span>' +
+    '<button class="btn or sm" onclick="repairEdit(\'\')">＋ 고장 접수</button></div>';
+  if (!list.length) return html + '<div class="empty">기록이 없어요</div>';
+  html += '<div class="scroll rept"><table><tr><th>날짜</th><th>차량명</th><th>상태</th><th>고장 내용</th><th>수리 진행</th><th>운행</th><th>부품 구매</th><th>부품 도착</th><th>수리 내용</th><th>완료일</th><th>비고</th></tr>' +
+    list.map(function(r){
+      var dt = r.reported ? mdShort(r.reported) : (r.done ? '<span class="sub">완료 ' + mdShort(r.done) + '</span>' : '<span class="sub">-</span>');
+      return '<tr class="click' + (r.status === '수리완료' ? ' rdone' : '') + '" onclick="repairEdit(\'' + r.id + '\')"><td class="nw"><b>' + dt + '</b></td><td class="nw"><b>' + esc(r.vehicle) + '</b></td>' +
+        '<td><span class="tag ' + (r.status === '수리완료' ? '' : r.status === '수리중' ? 'o' : 'r') + '">' + esc(r.status) + '</span></td><td>' + esc(r.symptom) + '</td><td>' + esc(r.progress) + '</td>' +
+        '<td class="nw">' + (r.running === 'O' ? 'O' : r.running === 'X' ? '<b class="warn">X</b>' : '') + '</td><td>' + esc(r.parts) + '</td><td>' + esc(r.arrived) + '</td><td>' + esc(r.fix) + '</td>' +
+        '<td class="nw">' + (r.done ? mdShort(r.done) : '') + '</td><td class="sub">' + esc(r.memo) + '</td></tr>';
+    }).join('') + '</table></div><div class="note" style="font-size:12px">날짜는 접수일 기준이에요 (접수일이 없으면 완료일). 날짜가 비어 있는 기록은 맨 아래에 있어요. 줄을 누르면 수정할 수 있어요.</div>';
   return html;
 }
 function allRepairs(){ return FL.data.open.concat(FL.data.done); }
