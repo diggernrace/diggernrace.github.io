@@ -30,11 +30,12 @@ header{position:sticky;top:0;z-index:10;display:flex;align-items:center;justify-
 .clock{text-align:right;line-height:1.1}.clock .t{font-size:28px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.02em}.clock .d{font-size:12px;color:var(--g3);font-weight:600;margin-top:2px}
 
 /* 탭 */
-nav{display:flex;gap:4px;max-width:560px;margin:4px auto 0;padding:5px;background:var(--g2);border-radius:16px}
+nav{display:flex;gap:4px;max-width:680px;margin:4px auto 0;padding:5px;background:var(--g2);border-radius:16px}
 nav button{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;padding:11px 6px;border-radius:12px;font-weight:700;font-size:15px;color:var(--ink2);transition:background .15s,color .15s}
 nav button svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 nav button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
 nav button.on svg{stroke:var(--or)}
+nav button span{white-space:nowrap}
 
 main{padding:22px 22px 60px;max-width:1080px;margin:0 auto}
 h2{font-size:17px;font-weight:800;margin:28px 2px 12px;color:var(--ink)}h2:first-child{margin-top:4px}
@@ -210,6 +211,7 @@ button.fv:active{transform:scale(.98)}
   <button data-t="sched"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>스케줄</span></button>
   <button data-t="mine"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>내 근무</span></button>
   <button data-t="fleet" style="display:none"><svg viewBox="0 0 24 24"><path d="M5 16V11l2-5h10l2 5v5"/><path d="M3 16h18v2H3z"/><circle cx="7.5" cy="18.5" r="1.5"/><circle cx="16.5" cy="18.5" r="1.5"/><path d="M5 11h14"/></svg><span>차량</span></button>
+  <button data-t="manual" style="display:none"><svg viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/><path d="M8 7h7M8 11h7"/></svg><span>업무매뉴얼</span></button>
   <button data-t="admin"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg><span>관리자</span></button>
 </nav>
 <main id="view"><div class="loading">불러오는 중…</div></main>
@@ -285,6 +287,7 @@ function render(){
   if (S.tab === 'mine') return renderMine();
   if (S.tab === 'admin') return renderAdmin();
   if (S.tab === 'fleet') return renderFleet();
+  if (S.tab === 'manual') return renderManual();
 }
 
 /* ---------- 매장 선택 ---------- */
@@ -1006,6 +1009,8 @@ function fleetLoad(silent){
     FL.data = d;
     var tab = document.querySelector('#tabs [data-t="fleet"]');
     if (tab) tab.style.display = d.vehicles.length || isAdm() ? '' : 'none';
+    var mt = document.querySelector('#tabs [data-t="manual"]');
+    if (mt) mt.style.display = d.manual || isAdm() ? '' : 'none';
     return d;
   }).catch(function(e){ if (!silent) throw e; return null; });
 }
@@ -1033,11 +1038,12 @@ function renderFleet(){
 }
 function fleetRefresh(){ return fleetLoad().then(fleetDraw).catch(function(e){ toast(e.message); }); }
 function fleetDraw(){
-  var subs = [['board','🚗 대여현황'],['cars','🔧 차량·고장'],['manual','📋 매뉴얼']];
+  if (FL.sub === 'manual') FL.sub = 'board';
+  var subs = [['board','🚗 대여현황'],['cars','🔧 차량·고장']];
   var html = '<div class="row" style="margin-bottom:16px"><div class="sub-nav">' + subs.map(function(s){
     return '<button class="' + (FL.sub === s[0] ? 'on' : '') + '" onclick="FL.sub=\'' + s[0] + '\';fleetDraw()">' + s[1] + '</button>'; }).join('') +
     '</div><span class="sp"></span><button class="btn sm" onclick="fleetRefresh()">↻ 새로고침</button></div>';
-  html += FL.sub === 'board' ? boardHtml() : FL.sub === 'cars' ? carsHtml() : manualHtml();
+  html += FL.sub === 'board' ? boardHtml() : carsHtml();
   $('view').innerHTML = html;
 }
 
@@ -1180,31 +1186,34 @@ function carsHtml(){
 }
 function repDate(r){ return r.reported || r.done || ''; }
 function mdShort(v){ if (!v) return '-'; var p = v.split('-'); return p.length === 3 ? (p[0] !== todayStr().slice(0, 4) ? p[0].slice(2) + '.' : '') + (+p[1]) + '/' + (+p[2]) : v; }
-function repairsHtml(){
-  var d = FL.data, all = d.open.concat(d.done), f = FL.rf || 'all', desc = FL.rdesc !== false;
-  var cnt = { '고장': 0, '수리중': 0, '수리완료': 0 }; all.forEach(function(r){ cnt[r.status] = (cnt[r.status] || 0) + 1; });
-  var list = all.filter(function(r){ return f === 'all' || (f === 'open' ? r.status !== '수리완료' : r.status === '수리완료'); });
-  list.sort(function(a, b){
+function repSort(list, desc){
+  return list.slice().sort(function(a, b){
     var x = repDate(a), y = repDate(b);
     if (!x && !y) return a.id < b.id ? -1 : 1;
     if (!x) return 1; if (!y) return -1;
     if (x === y) return a.id < b.id ? (desc ? 1 : -1) : (desc ? -1 : 1);
     return (x < y ? -1 : 1) * (desc ? -1 : 1);
   });
-  var seg = [['all','전체 ' + all.length],['open','고장·수리중 ' + (cnt['고장'] + cnt['수리중'])],['done','수리완료 ' + cnt['수리완료']]].map(function(o){
-    return '<button class="' + (f === o[0] ? 'on' : '') + '" onclick="FL.rf=\'' + o[0] + '\';fleetDraw()">' + o[1] + '</button>'; }).join('');
-  var html = '<div class="row" style="margin-bottom:12px"><h2 style="margin:4px 2px">고장·수리 기록</h2><div class="seg">' + seg + '</div>' +
-    '<button class="btn sm" onclick="FL.rdesc=' + (desc ? 'false' : 'true') + ';fleetDraw()">' + (desc ? '↓ 최신순' : '↑ 오래된순') + '</button><span class="sp"></span>' +
-    '<button class="btn or sm" onclick="repairEdit(\'\')">＋ 고장 접수</button></div>';
-  if (!list.length) return html + '<div class="empty">기록이 없어요</div>';
-  html += '<div class="scroll rept"><table><tr><th>날짜</th><th>차량명</th><th>상태</th><th>고장 내용</th><th>수리 진행</th><th>운행</th><th>부품 구매</th><th>부품 도착</th><th>수리 내용</th><th>완료일</th><th>비고</th></tr>' +
+}
+function repTable(list){
+  if (!list.length) return '<div class="empty">없어요</div>';
+  return '<div class="scroll rept"><table><tr><th>날짜</th><th>차량명</th><th>상태</th><th>고장 내용</th><th>수리 진행</th><th>운행</th><th>부품 구매</th><th>부품 도착</th><th>수리 내용</th><th>완료일</th><th>비고</th></tr>' +
     list.map(function(r){
       var dt = r.reported ? mdShort(r.reported) : (r.done ? '<span class="sub">완료 ' + mdShort(r.done) + '</span>' : '<span class="sub">-</span>');
       return '<tr class="click' + (r.status === '수리완료' ? ' rdone' : '') + '" onclick="repairEdit(\'' + r.id + '\')"><td class="nw"><b>' + dt + '</b></td><td class="nw"><b>' + esc(r.vehicle) + '</b></td>' +
         '<td><span class="tag ' + (r.status === '수리완료' ? '' : r.status === '수리중' ? 'o' : 'r') + '">' + esc(r.status) + '</span></td><td>' + esc(r.symptom) + '</td><td>' + esc(r.progress) + '</td>' +
         '<td class="nw">' + (r.running === 'O' ? 'O' : r.running === 'X' ? '<b class="warn">X</b>' : '') + '</td><td>' + esc(r.parts) + '</td><td>' + esc(r.arrived) + '</td><td>' + esc(r.fix) + '</td>' +
         '<td class="nw">' + (r.done ? mdShort(r.done) : '') + '</td><td class="sub">' + esc(r.memo) + '</td></tr>';
-    }).join('') + '</table></div><div class="note" style="font-size:12px">날짜는 접수일 기준이에요 (접수일이 없으면 완료일). 날짜가 비어 있는 기록은 맨 아래에 있어요. 줄을 누르면 수정할 수 있어요.</div>';
+    }).join('') + '</table></div>';
+}
+function repairsHtml(){
+  var d = FL.data, desc = FL.rdesc !== false;
+  var html = '<div class="row" style="margin-bottom:12px"><h2 style="margin:4px 2px">고장·수리 중 (' + d.open.length + ')</h2>' +
+    '<button class="btn sm" onclick="FL.rdesc=' + (desc ? 'false' : 'true') + ';fleetDraw()">' + (desc ? '↓ 최신순' : '↑ 오래된순') + '</button><span class="sp"></span>' +
+    '<button class="btn or sm" onclick="repairEdit(\'\')">＋ 고장 접수</button></div>';
+  html += repTable(repSort(d.open, desc));
+  html += '<h2 style="margin-top:28px">수리 완료 (' + d.done.length + ')</h2>' + repTable(repSort(d.done, desc));
+  html += '<div class="note" style="font-size:12px">날짜는 접수일 기준이에요 (접수일이 없으면 완료일). 날짜가 비어 있는 기록은 각 표의 맨 아래에 있어요. 줄을 누르면 수정할 수 있어요.</div>';
   return html;
 }
 function allRepairs(){ return FL.data.open.concat(FL.data.done); }
@@ -1266,10 +1275,23 @@ function vehMove(i, dir){
   FL.ordT = setTimeout(function(){ adm('vehicleOrder', { ids: l.map(function(v){ return v.id; }) }).then(function(){ toast('순서를 저장했어요'); }).catch(function(e){ toast(e.message); }); }, 900);
 }
 
-/* 매뉴얼 */
+/* 업무매뉴얼 (별도 탭) */
+function renderManual(){
+  if (S.admin && !S.admin.info && !FL.admTry){
+    FL.admTry = true;
+    adm('adminLogin').then(function(d){ S.admin.info = d; if (S.tab === 'manual') renderManual(); }).catch(function(){});
+  }
+  if (!FL.data || FL.data.store !== S.store){
+    $('view').innerHTML = '<div class="loading">불러오는 중…</div>';
+    fleetLoad().then(function(){ if (S.tab === 'manual') renderManual(); }).catch(function(e){ $('view').innerHTML = '<div class="empty warn">' + esc(e.message) + '</div>'; });
+    return;
+  }
+  $('view').innerHTML = manualHtml();
+}
+function fleetRedraw(){ if (S.tab === 'manual') renderManual(); else fleetDraw(); }
 function manualHtml(){
   var m = FL.data.manual;
-  return '<div class="row" style="margin-bottom:12px"><h2 style="margin:4px 2px">' + esc(S.store) + ' 매뉴얼</h2><span class="sp"></span>' +
+  return '<div class="row" style="margin-bottom:12px"><h2 style="margin:4px 2px">' + esc(S.store) + ' 업무매뉴얼</h2><span class="sp"></span>' +
     (isAdm() ? '<button class="btn sm" onclick="manualEdit()">✏️ 수정</button>' : '') + '</div>' +
     (m ? '<div class="note manual">' + esc(m) + '</div>' : '<div class="empty">등록된 매뉴얼이 없어요.' + (isAdm() ? ' 수정 버튼으로 입력해주세요.' : '') + '</div>');
 }
@@ -1280,7 +1302,7 @@ function manualEdit(){
 }
 function manualSave(){
   $('m_go').disabled = true;
-  adm('manualSave', { store: S.store, body: $('m_body').value }).then(function(){ $('box').style.maxWidth = ''; closeModal(); toast('저장했어요'); return fleetLoad(); }).then(fleetDraw)
+  adm('manualSave', { store: S.store, body: $('m_body').value }).then(function(){ $('box').style.maxWidth = ''; closeModal(); toast('저장했어요'); return fleetLoad(); }).then(fleetRedraw)
     .catch(function(e){ $('m_go').disabled = false; toast(e.message); });
 }
 
