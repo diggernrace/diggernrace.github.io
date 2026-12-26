@@ -1039,7 +1039,7 @@ function renderFleet(){
 function fleetRefresh(){ return fleetLoad().then(fleetDraw).catch(function(e){ toast(e.message); }); }
 function fleetDraw(){
   if (FL.sub === 'manual') FL.sub = 'board';
-  var subs = [['board','🚗 대여현황'],['open','🔧 고장·수리중 ' + FL.data.open.length],['done','✅ 수리완료 ' + FL.data.done.length],['cars','📋 차량 목록']];
+  var subs = [['board','🚗 대여현황'],['open','🔧 고장·수리중 ' + FL.data.open.length],['done','✅ 수리완료'],['cars','📋 차량 목록 ' + FL.data.vehicles.length]];
   var html = '<div class="row" style="margin-bottom:16px"><div class="sub-nav">' + subs.map(function(s){
     return '<button class="' + (FL.sub === s[0] ? 'on' : '') + '" onclick="FL.sub=\'' + s[0] + '\';fleetDraw()">' + s[1] + '</button>'; }).join('') +
     '</div><span class="sp"></span><button class="btn sm" onclick="fleetRefresh()">↻ 새로고침</button></div>';
